@@ -16,3 +16,11 @@ Les icônes d’inventaire sont distinctes des modèles portés. Les textures d�
 ## Préparation graphique
 
 Huit emblèmes ont été préparés avec l’outil image_gen intégré. Le motif Linster conserve l’écu d’origine, la génération de sa retouche ayant été refusée par l’outil. Les consignes sont conservées dans `artwork/heraldry/prompts.json`. Le script `tools/heraldry/generate_assets.py` assemble les textures UV natives et les icônes à partir des sources locales. `tools/heraldry/validate_assets.py` contrôle leur couverture et les références des recettes.
+
+## Révision du 14 novembre 2026
+
+Lynster utilise un dragon doré isolé, sans le champ rouge ni le bord métallique du bouclier. La source originale reste dans `artwork/heraldry/originals/linster-shield.png`. Le motif est commun aux bannières, drapeaux, étendard portable, plastron et armure de cheval.
+
+Les 108 icônes de maison sont compilées par `tools/heraldry/minecraft_icons.py` sur une grille de 32 pixels, puis agrandies sans lissage au format de 64 pixels du pack. Les équipements reprennent les silhouettes natives du fer avec tissu et garnitures de maison. `couture.py`, et donc le générateur principal, applique cette étape à la fin pour préserver le rendu lors d'une régénération.
+
+Le motif Lynster a été préparé avec l'outil intégré image_gen ; son prompt est conservé dans `artwork/heraldry/prompts.json`. Les planches de textures sont assemblées par les outils natifs du dépôt.

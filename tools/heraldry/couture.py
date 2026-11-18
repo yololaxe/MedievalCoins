@@ -181,3 +181,7 @@ for i,(name,chest,flank) in enumerate(previews):
         ico=Image.open(A/'textures/item'/f'{name2}.png');preview.paste(ico,(500+j*86,y+20),ico)
 save(preview,P/'docs/heraldry-couture-preview.png')
 print('Couture: 27 equipment atlases, 47 icons, royal seal and mount materials packed.')
+
+# Keep the inventory sprites crisp when either generator is run again.
+import runpy
+runpy.run_path(str(P / 'tools/heraldry/minecraft_icons.py'), run_name='__main__')

@@ -58,6 +58,7 @@ public class ModCommands {
                 .then(Commands.literal("status").executes(c -> showPlayerStatus(c.getSource())))
                 .then(Commands.literal("land").executes(c -> LandCommands.openMap(c.getSource())).redirect(dispatcher.getRoot().getChild("land")))
                 .then(fr.renblood.medievalcoins.music.MusicCommands.command())
+                .then(fr.renblood.medievalcoins.merchant.MerchantServer.command())
                 .then(tutoCommands())
                 .then(PlayerLinkCommand.command())
                 .then(Commands.literal("ability")

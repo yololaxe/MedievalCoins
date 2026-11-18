@@ -36,6 +36,7 @@ public class QuestModel {
 
     @SerializedName(value = "completionNpcId", alternate = {"completion_npc_id"})
     public String completionNpcId;
+    public String completionNpcName;
 
     public String type;
     
@@ -71,6 +72,8 @@ public class QuestModel {
         public String npcId;
         public int count;
         public String description;
+        public String recipientName;
+        public String recipientRegion;
 
         /** Accept the editor's target.items and historical flat items format. */
         public List<ItemRequirement> getItemRequirements() {

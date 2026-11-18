@@ -32,18 +32,6 @@ public class FirecampCommand {
     private static long cooldownMs = 30 * 60 * 1000; // 30 minutes
     private static int durationTicks = 5 * 60 * 20; // 5 minutes
     
-    // Stocke les camps actifs : UUID du joueur -> Info du camp
-    private static final Map<UUID, CampInfo> activeCamps = new HashMap<>();
-
-    private static class CampInfo {
-        final List<BlockPos> blocks = new ArrayList<>();
-        int ticksRemaining;
-
-        CampInfo(int durationTicks) {
-            this.ticksRemaining = durationTicks;
-        }
-    }
-
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent evt) {
         CommandDispatcher<CommandSourceStack> d = evt.getDispatcher();
@@ -78,8 +66,8 @@ public class FirecampCommand {
                     }
 
                     // Si un camp est déjà actif, on l'annule (ou on empêche d'en faire un autre, ici on remplace)
-                    if (activeCamps.containsKey(id)) {
-                        removeCamp(player.serverLevel(), id);
+                    if (isActive(id)) {
+                        FirecampData.get(player.server).retire(player.server,id);
                     }
 
                     // Cherche une position valide
@@ -100,7 +88,7 @@ public class FirecampCommand {
 
                     if (isAir(level, headPos) && isAir(level, footPos) && isAir(level, firePos)) {
                         // Place les blocs
-                        CampInfo camp = new CampInfo(durationTicks);
+
 
                         // Lit Rouge
                         BlockState bedHead = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD).setValue(BedBlock.FACING, facing.getOpposite());
@@ -113,11 +101,8 @@ public class FirecampCommand {
                         BlockState campfire = Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true).setValue(CampfireBlock.FACING, facing);
                         level.setBlock(firePos, campfire, 3);
 
-                        camp.blocks.add(headPos);
-                        camp.blocks.add(footPos);
-                        camp.blocks.add(firePos);
-
-                        activeCamps.put(id, camp);
+                        FirecampData.get(player.server).add(id,level,List.of(headPos,footPos,firePos),
+                                player.server.overworld().getGameTime()+durationTicks);
                         lastCommandTime.put(id, now);
                         
                         src.sendSuccess(() -> Component.literal("✅ Campement installé pour " + (durationTicks / 1200) + " minutes !"), true);
@@ -133,7 +118,7 @@ public class FirecampCommand {
                 .then(Commands.literal("ability").then(Commands.literal("firecamp")
                 .requires(src -> src.hasPermission(2)) // Admin
                 .then(Commands.literal("set-duration")
-                        .then(Commands.argument("minutes", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("minutes", IntegerArgumentType.integer(1, Integer.MAX_VALUE / 1200))
                                 .executes(c -> {
                                     int minutes = IntegerArgumentType.getInteger(c, "minutes");
                                     durationTicks = minutes * 60 * 20;
@@ -156,7 +141,9 @@ public class FirecampCommand {
     }
 
     private static boolean isAir(ServerLevel level, BlockPos pos) {
-        return level.getBlockState(pos).isAir() || level.getBlockState(pos).canBeReplaced();
+        if (level.getChunkSource().getChunkNow(pos.getX() >> 4,pos.getZ() >> 4)==null) return false;
+        BlockState state=level.getBlockState(pos);
+        return state.isAir() || state.canBeReplaced();
     }
 
     @SubscribeEvent
@@ -165,34 +152,8 @@ public class FirecampCommand {
         
         long now = System.currentTimeMillis();
 
-        // Gestion de la durée de vie des camps
-        Iterator<Map.Entry<UUID, CampInfo>> it = activeCamps.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<UUID, CampInfo> entry = it.next();
-            CampInfo camp = entry.getValue();
-            camp.ticksRemaining--;
-            
-            if (camp.ticksRemaining <= 0) {
-                // Supprime le camp
-                ServerLevel level = MedievalCoin.getServerLevel(); // Méthode utilitaire à créer ou récupérer via ServerLifecycleHooks
-                if (level != null) {
-                    for (BlockPos pos : camp.blocks) {
-                        // On vérifie que c'est toujours nos blocs avant de casser (au cas où)
-                        BlockState state = level.getBlockState(pos);
-                        if (state.getBlock() == Blocks.RED_BED || state.getBlock() == Blocks.CAMPFIRE) {
-                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                        }
-                    }
-                    // Notifie le joueur si connecté
-                    ServerPlayer player = level.getServer().getPlayerList().getPlayer(entry.getKey());
-                    if (player != null) {
-                        player.sendSystemMessage(Component.literal("⛺ Votre campement a disparu."));
-                    }
-                }
-                it.remove();
-            }
-        }
-        
+        FirecampData.get(event.getServer()).tick(event.getServer());
+
         // Gestion de la notification de fin de cooldown
         // On parcourt les joueurs qui ont un cooldown actif
         // Note: lastCommandTime contient le timestamp de la dernière commande
@@ -203,16 +164,10 @@ public class FirecampCommand {
                 Map.Entry<UUID, Long> entry = cooldownIt.next();
                 long last = entry.getValue();
                 
-                // Si le cooldown vient juste d'expirer (dans la dernière seconde)
-                // On utilise une petite marge pour ne pas spammer ou rater le moment
-                if (now - last >= cooldownMs && now - last < cooldownMs + 1000) {
+                if (now - last >= cooldownMs) {
                     ServerPlayer player = event.getServer().getPlayerList().getPlayer(entry.getKey());
-                    if (player != null) {
-                        player.sendSystemMessage(Component.literal("✅ Vous pouvez à nouveau installer un campement !"));
-                    }
-                    // On ne retire pas de la map pour éviter de renvoyer le message, 
-                    // mais on pourrait le faire si on veut nettoyer la mémoire (avec un flag "notified")
-                    // Ici, la condition de temps (fenêtre de 1s) suffit pour ne l'envoyer qu'une fois.
+                    if (player != null) player.sendSystemMessage(Component.literal("✅ Vous pouvez à nouveau installer un campement !"));
+                    cooldownIt.remove();
                 }
             }
         }
@@ -221,27 +176,22 @@ public class FirecampCommand {
     // Empêche de casser les blocs du camp
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        BlockPos pos = event.getPos();
-        for (CampInfo camp : activeCamps.values()) {
-            if (camp.blocks.contains(pos)) {
-                event.setCanceled(true);
-                event.getPlayer().displayClientMessage(Component.literal("❌ Ce campement est temporaire et incassable."), true);
-                return;
-            }
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (FirecampData.get(level.getServer()).protectedAt(level.dimension().location().toString(),event.getPos(),level.getServer().overworld().getGameTime())) {
+            event.setCanceled(true);
+            event.getPlayer().displayClientMessage(Component.literal("❌ Ce campement est temporaire et incassable."), true);
         }
     }
 
-    private static void removeCamp(ServerLevel level, UUID id) {
-        CampInfo camp = activeCamps.remove(id);
-        if (camp != null && level != null) {
-            for (BlockPos pos : camp.blocks) {
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-            }
-        }
+    @SubscribeEvent public static void chunkLoaded(net.minecraftforge.event.level.ChunkEvent.Load event) {
+        if(event.getLevel() instanceof ServerLevel level && level.getServer().overworld()!=null)
+            FirecampData.get(level.getServer()).queueLoaded(level,event.getChunk().getPos());
     }
+    @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent event) {lastCommandTime.clear();}
 
     public static boolean isActive(UUID id) {
-        return activeCamps.containsKey(id);
+        var server=net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        return server!=null&&server.overworld()!=null&&FirecampData.get(server).active(id,server.overworld().getGameTime());
     }
 
     public static long getCooldownRemainingMs(UUID id) {

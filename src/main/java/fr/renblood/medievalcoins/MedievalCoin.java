@@ -48,7 +48,7 @@ import static fr.renblood.medievalcoins.init.EntityInit.ENTITY_TYPES;
 public class MedievalCoin {
     public static final String MODID = "medieval_coins";
     public static final Logger LOGGER = LogManager.getLogger();
-    private static final String PROTOCOL_VERSION = "9";
+    private static final String PROTOCOL_VERSION = "11";
     
     // Variable globale de debug
     public static boolean DEBUG_MODE = true;
@@ -87,6 +87,8 @@ public class MedievalCoin {
     }
 
     private void registerNetworkMessages() {
+        PACKET_HANDLER.registerMessage(messageID++,fr.renblood.medievalcoins.merchant.MerchantAction.class,fr.renblood.medievalcoins.merchant.MerchantAction::encode,fr.renblood.medievalcoins.merchant.MerchantAction::decode,fr.renblood.medievalcoins.merchant.MerchantAction::handle,Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        PACKET_HANDLER.registerMessage(messageID++,fr.renblood.medievalcoins.merchant.MerchantSnapshot.class,fr.renblood.medievalcoins.merchant.MerchantSnapshot::encode,fr.renblood.medievalcoins.merchant.MerchantSnapshot::decode,fr.renblood.medievalcoins.merchant.MerchantSnapshot::handle,Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         PACKET_HANDLER.registerMessage(messageID++,QuestJournalRequestMessage.class,QuestJournalRequestMessage::encode,QuestJournalRequestMessage::decode,QuestJournalRequestMessage::handle,Optional.of(NetworkDirection.PLAY_TO_SERVER));
         PACKET_HANDLER.registerMessage(messageID++,QuestJournalSnapshotMessage.class,QuestJournalSnapshotMessage::encode,QuestJournalSnapshotMessage::decode,QuestJournalSnapshotMessage::handle,Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         PACKET_HANDLER.registerMessage(messageID++,fr.renblood.medievalcoins.land.LandMapAction.class,fr.renblood.medievalcoins.land.LandMapAction::encode,fr.renblood.medievalcoins.land.LandMapAction::decode,fr.renblood.medievalcoins.land.LandMapAction::handle,Optional.of(NetworkDirection.PLAY_TO_SERVER));

@@ -36,7 +36,7 @@ public record NpcQuestActionMessage(String npcId, String npcName, String texture
                         return;
                     }
                     if ("AUTO_REFRESH".equalsIgnoreCase(message.action)) {
-                        MedievalCoinsAPI.openNpcQuestInteractions(player, message.npcId, message.npcName, message.texture);
+                        QuestObjectiveHandler.refreshNpcInteractionsAsync(player, message.npcId, message.npcName, message.texture);
                         return;
                     }
 

@@ -10,9 +10,11 @@
     "asset": "D:\\Projets\\Projet\\DEVELOPPEMENT\\mods\\CoinMod2025\\MedievalCoins\\artwork\\heraldry\\goodbrook.png"
   },
   "linster": {
-    "source": "D:\\Projets\\Projet\\Image\\blason\\Linster.png",
-    "prepared_with": "original coat of arms retained",
-    "asset": "D:\\Projets\\Projet\\DEVELOPPEMENT\\mods\\CoinMod2025\\MedievalCoins\\artwork\\heraldry\\linster.png"
+    "source": "D:\\Projets\\Projet\\DEVELOPPEMENT\\mods\\CoinMod2025\\MedievalCoins\\artwork\\heraldry\\linster.png",
+    "prepared_with": "image_gen",
+    "original": "D:\\Projets\\Projet\\DEVELOPPEMENT\\mods\\CoinMod2025\\MedievalCoins\\artwork\\heraldry\\originals\\linster-shield.png",
+    "asset": "D:\\Projets\\Projet\\DEVELOPPEMENT\\mods\\CoinMod2025\\MedievalCoins\\artwork\\heraldry\\linster.png",
+    "description": "Standalone right-facing gold pixel dragon; no red field or shield border."
   },
   "rok": {
     "source": "C:\\Users\\alban\\.codex\\generated_images\\01a12a1d-6b29-7df0-bd11-005d0360160c\\exec-3ee4df6e-9a43-4b8b-8d99-07bcf8aacbe4.png",

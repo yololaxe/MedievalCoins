@@ -7,9 +7,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -20,6 +17,7 @@ import java.util.*;
 @Mod.EventBusSubscriber
 public class MagnetCommand {
 
+    private static final Map<UUID, MagnetAttraction> ATTRACTIONS = new HashMap<>();
     private static final Set<UUID> activePlayers = new HashSet<>();
     private static final Map<UUID, Long> lastCommandTime = new HashMap<>();
     private static final Map<UUID, Double> playerRanges = new HashMap<>(); // Stocke la portée préférée
@@ -57,6 +55,7 @@ public class MagnetCommand {
         // Si une portée est spécifiée, on la met à jour
         if (rangeArg != -1) {
             playerRanges.put(id, rangeArg);
+            ATTRACTIONS.remove(id);
         }
 
         // Si le joueur n'a pas de portée définie, on met la défaut
@@ -72,6 +71,7 @@ public class MagnetCommand {
             // Cas 1 : Commande simple (/magnet) -> On désactive.
             if (rangeArg == -1) {
                 activePlayers.remove(id);
+                ATTRACTIONS.remove(id);
                 src.sendSuccess(() -> Component.literal("❌ Mode Magnet désactivé."), true);
             } 
             // Cas 2 : Commande avec portée (/magnet 5).
@@ -108,17 +108,7 @@ public class MagnetCommand {
         if (player.isSpectator()) return;
 
         double range = playerRanges.getOrDefault(player.getUUID(), DEFAULT_RANGE);
-        AABB box = player.getBoundingBox().inflate(range);
-        List<ItemEntity> items = player.level().getEntitiesOfClass(ItemEntity.class, box);
-
-        for (ItemEntity item : items) {
-            if (item.isAlive() && !item.hasPickUpDelay()) {
-                Vec3 playerPos = player.position().add(0, 0.5, 0);
-                Vec3 itemPos = item.position();
-                Vec3 direction = playerPos.subtract(itemPos).normalize().scale(0.5);
-                item.setDeltaMovement(direction);
-            }
-        }
+        ATTRACTIONS.computeIfAbsent(player.getUUID(),id->new MagnetAttraction()).tick(player,range);
     }
 
     private static boolean isOnCooldown(CommandSourceStack source) {
@@ -139,6 +129,12 @@ public class MagnetCommand {
     public static void removePlayer(UUID id) {
         activePlayers.remove(id);
         playerRanges.remove(id);
+        lastCommandTime.remove(id);
+        ATTRACTIONS.remove(id);
+    }
+
+    @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        activePlayers.clear();playerRanges.clear();lastCommandTime.clear();ATTRACTIONS.clear();
     }
 
     public static boolean isActive(UUID id) {

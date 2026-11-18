@@ -68,7 +68,16 @@ public final class NpcCommerceGateway {
                 if(!delivered)player.sendSystemMessage(net.minecraft.network.chat.Component.literal(selling?"Vérifie la quantité et les propriétés des objets, puis libère de la place pour les pièces.":"Vérifie tes pièces et libère de la place pour les articles et la monnaie.").withStyle(net.minecraft.ChatFormatting.RED));
                 return delivered;
             }catch(Exception failure){return false;}
-        },()->{});
+        },()->{}, () -> {
+            try {
+                ItemStack exemplar = ItemStack.of(TagParser.parseTag(selected[0].get("nbt").getAsString()));
+                exemplar.setCount(quantity);
+                long total = Math.multiplyExact(selected[0].get(selling ? "sell_price" : "buy_price").getAsLong(), quantity);
+                return TradeFeedback.exchange(exemplar, total, selling);
+            } catch (Exception failure) {
+                return net.minecraft.network.chat.Component.empty();
+            }
+        });
     }
     public static CompletableFuture<JsonObject> ticket(ServerPlayer player,String key,String port,long price,
             BooleanSupplier valid,Runnable issue,Runnable persist,boolean refund,String original) {

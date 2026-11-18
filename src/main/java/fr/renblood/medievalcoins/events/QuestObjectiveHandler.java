@@ -37,8 +37,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Mod.EventBusSubscriber(modid = MedievalCoin.MODID)
@@ -49,7 +47,6 @@ public final class QuestObjectiveHandler {
     private static final long QUEST_DETAILS_CACHE_MS = 60_000L;
     private static final long PLAYER_QUEST_CACHE_MS = 15_000L;
     private static final long NPC_INTERACTION_LOCK_MS = 2_000L;
-    private static final Pattern COORDINATE_PATTERN = Pattern.compile("-?\\d+(?:\\.\\d+)?");
     private static final Set<UUID> EVALUATIONS_IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, Long> NPC_INTERACTIONS_IN_FLIGHT = new ConcurrentHashMap<>();
     private static final Set<UUID> AVAILABILITY_IN_FLIGHT = ConcurrentHashMap.newKeySet();
@@ -66,7 +63,7 @@ public final class QuestObjectiveHandler {
 
     @SubscribeEvent
     public static void onJournalLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event){
-        if(event.getEntity() instanceof ServerPlayer player){JOURNAL_REQUESTS.remove(player);JOURNAL_IN_FLIGHT.remove(player);JOURNAL_FORCE_AT.remove(player.getUUID());}
+        if(event.getEntity() instanceof ServerPlayer player){JOURNAL_REQUESTS.remove(player);JOURNAL_IN_FLIGHT.remove(player);JOURNAL_FORCE_AT.remove(player.getUUID());MENU_REQUESTS.remove(player);MENU_IN_FLIGHT.remove(player);}
     }
 
     private QuestObjectiveHandler() {
@@ -132,48 +129,41 @@ public final class QuestObjectiveHandler {
         openNpcInteractionsAsync(player, npcId, npcName, texture, true);
     }
 
-    private static void openNpcInteractionsAsync(
-            ServerPlayer player, String npcId, String npcName, String texture, boolean notifyPlayer) {
-        boolean tutorial=fr.renblood.medievalcoins.tutorial.TutorialRules.isNagaki(npcId,npcName);
-        if(tutorial&&!notifyPlayer)MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new OpenNpcQuestInteractionsMessage(npcId,npcName,texture,List.of()));
-        UUID playerUuid = player.getUUID();
-        long requestStartedAt = System.currentTimeMillis();
-        Long previousRequest = NPC_INTERACTIONS_IN_FLIGHT.putIfAbsent(playerUuid, requestStartedAt);
-        if (previousRequest != null && requestStartedAt - previousRequest < NPC_INTERACTION_LOCK_MS) {
-            if (notifyPlayer) {
-                player.sendSystemMessage(Component.literal("Une actualisation des quetes est deja en cours.")
-                        .withStyle(ChatFormatting.YELLOW));
-            }
-            return;
-        }
-        if (previousRequest != null) {
-            NPC_INTERACTIONS_IN_FLIGHT.replace(playerUuid, previousRequest, requestStartedAt);
-        }
+    private record MenuRequest(String id,String name,String texture) {}
+    private static final Map<ServerPlayer,MenuRequest> MENU_REQUESTS=new ConcurrentHashMap<>();
+    private static final Set<ServerPlayer> MENU_IN_FLIGHT=ConcurrentHashMap.newKeySet();
 
-        API_EXECUTOR.execute(() -> {
+    private static void openNpcInteractionsAsync(ServerPlayer player,String npcId,String npcName,String texture,boolean updateOnly) {
+        var server=player.getServer();
+        if(!server.isSameThread()){server.execute(()->openNpcInteractionsAsync(player,npcId,npcName,texture,updateOnly));return;}
+        MenuRequest request=new MenuRequest(npcId,npcName,texture);MENU_REQUESTS.put(player,request);
+        List<NpcQuestInteractionModel> cached=List.of();
+        CachedPlayerQuests states=PLAYER_QUEST_CACHE.get(player.getUUID());
+        if(catalogCache!=null&&states!=null)cached=buildNpcInteractions(player,npcId,catalogCache,states.states());
+        MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new OpenNpcQuestInteractionsMessage(npcId,npcName,texture,cached,updateOnly,true,""));
+        if(!MENU_IN_FLIGHT.add(player))return;
+        try{API_EXECUTOR.execute(()->{
             try {
-                List<NpcQuestInteractionModel> quests = getNpcInteractions(player, npcId);
-                player.getServer().execute(() -> {
-                    if (player.isRemoved() || player.hasDisconnected()) return;
+                CatalogCache catalog=getCatalogCached();
+                List<PlayerQuestStateModel> currentStates=getPlayerQuestsCached(player);
+                server.execute(()->{
+                    MenuRequest latest=MENU_REQUESTS.remove(player);MENU_IN_FLIGHT.remove(player);
+                    if(latest==null||player.isRemoved()||player.hasDisconnected())return;
+                    var quests=buildNpcInteractions(player,latest.id(),catalog,currentStates);
                     for(var offered:quests)if("AVAILABLE".equalsIgnoreCase(offered.status()))fr.renblood.medievalcoins.quest.QuestDiscovery.discover(player.getPersistentData(),offered.questId());
-                    MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(() -> player),
-                            new OpenNpcQuestInteractionsMessage(npcId, npcName, texture, quests,tutorial));
-                    if (notifyPlayer) {
-                        player.sendSystemMessage(Component.literal("Quetes du PNJ actualisees.")
-                                .withStyle(ChatFormatting.GREEN));
-                    }
+                    MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new OpenNpcQuestInteractionsMessage(latest.id(),latest.name(),latest.texture(),quests,true,false,""));
                 });
-            } catch (Exception e) {
-                MedievalCoin.LOGGER.error("Impossible d'ouvrir les interactions du PNJ {}", npcId, e);
-                if (notifyPlayer) {
-                    player.getServer().execute(() -> player.sendSystemMessage(
-                            Component.literal("API indisponible : dernier cache de quetes conserve.")
-                                    .withStyle(ChatFormatting.RED)));
-                }
-            } finally {
-                NPC_INTERACTIONS_IN_FLIGHT.remove(playerUuid, requestStartedAt);
+            }catch(Exception error){
+                MedievalCoin.LOGGER.warn("Interactions PNJ indisponibles",error);
+                server.execute(()->{
+                    MenuRequest latest=MENU_REQUESTS.remove(player);MENU_IN_FLIGHT.remove(player);
+                    if(latest!=null&&!player.hasDisconnected())MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new OpenNpcQuestInteractionsMessage(latest.id(),latest.name(),latest.texture(),List.of(),true,false,"Quêtes indisponibles. Réessaie avec Recharger."));
+                });
             }
-        });
+        });}catch(RuntimeException busy){
+            MENU_REQUESTS.remove(player);MENU_IN_FLIGHT.remove(player);
+            MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new OpenNpcQuestInteractionsMessage(npcId,npcName,texture,cached,true,false,"Chargement occupé. Réessaie dans un instant."));
+        }
     }
 
     /** Network requests are coalesced per player; only filtered definitions leave the server. */
@@ -192,7 +182,8 @@ public final class QuestObjectiveHandler {
                     invalidateNpcQuestCaches(id);
                 }
                 List<PlayerQuestStateModel> states=getPlayerQuestsCached(player);
-                List<QuestModel> catalogue=ApiClient.getAllQuests("");
+                CatalogCache journalCatalog=getCatalogCached();
+                List<QuestModel> catalogue=journalCatalog.quests();
                 player.getServer().execute(()->{
                     var latest=JOURNAL_REQUESTS.remove(player);
                     try{
@@ -202,7 +193,7 @@ public final class QuestObjectiveHandler {
                         for(var item:visible){
                             List<Integer> done=new ArrayList<>();CompoundTag progress=getQuestProgress(player,item.quest().questId);
                             if(item.quest().objectives!=null)for(int i=0;i<item.quest().objectives.size();i++)if(progress.getBoolean(Integer.toString(i)))done.add(i);
-                            entries.add(new fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage.Entry(item.quest(),item.status(),done));
+                            entries.add(new fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage.Entry(fr.renblood.medievalcoins.quest.QuestRecipients.enrich(item.quest(),journalCatalog.npcs()),item.status(),done));
                         }
                         MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(()->player),new fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage(latest.requestId(),latest.category(),"",entries));
                     }finally{JOURNAL_IN_FLIGHT.remove(player);}
@@ -336,8 +327,7 @@ public final class QuestObjectiveHandler {
                     }
                 } else if ("item".equals(type) || "items".equals(type)) {
                     if (interactedNpc != null
-                            && (interactedNpc.matches(objective.getTargetNpcId())
-                            || interactedNpc.matches(quest.getCompletionNpcId()))
+                            && interactedNpc.matches(fr.renblood.medievalcoins.quest.QuestRecipients.recipientId(quest,objective))
                             && hasRequiredItems(player, itemRequirements(objective))) {
                         removeRequiredItems(player, itemRequirements(objective));
                         progress.putBoolean(objectiveKey, true);
@@ -385,7 +375,7 @@ public final class QuestObjectiveHandler {
                 if(!fr.renblood.medievalcoins.bank.BankService.acquire(player)){validation.completeExceptionally(new IllegalStateException("Une opération économique est déjà en cours."));return;}
                 try{
                     if(player.hasDisconnected())throw new IllegalStateException("Joueur déconnecté");
-                    evaluateQuestObjectivesForNpc(player,state,quest,null);
+                    evaluateQuestObjectivesForNpc(player,state,quest,new NpcIdentity(null,quest.getCompletionNpcId(),null));
                     List<String> pending=getMissingObjectives(player,questId,quest);
                     fr.renblood.medievalcoins.bank.BankPlayerSnapshot.save(player);
                     validation.complete(pending);
@@ -421,10 +411,18 @@ public final class QuestObjectiveHandler {
                 "Quete active introuvable.", List.of());
     }
 
-    public static List<NpcQuestInteractionModel> getNpcInteractions(ServerPlayer player, String npcId) {
+    public static List<NpcQuestInteractionModel> getNpcInteractions(ServerPlayer player,String npcId) {
         try {
+            CatalogCache catalog=getCatalogCached();List<PlayerQuestStateModel> states=getPlayerQuestsCached(player);
+            if(player.getServer().isSameThread())return buildNpcInteractions(player,npcId,catalog,states);
+            CompletableFuture<List<NpcQuestInteractionModel>> result=new CompletableFuture<>();
+            player.getServer().execute(()->{try{result.complete(buildNpcInteractions(player,npcId,catalog,states));}catch(Exception error){result.completeExceptionally(error);}});
+            return result.get(10,java.util.concurrent.TimeUnit.SECONDS);
+        }catch(Exception error){throw new IllegalStateException("Interactions PNJ indisponibles",error);}
+    }
+
+    private static List<NpcQuestInteractionModel> buildNpcInteractions(ServerPlayer player,String npcId,CatalogCache catalog,List<PlayerQuestStateModel> states) {
             String resolvedNpcId = npcId;
-            CatalogCache catalog = getCatalogCached();
             List<NpcSpawnModel> spawns = catalog.spawns();
             if (spawns != null) {
                 for (NpcSpawnModel spawn : spawns) {
@@ -436,7 +434,6 @@ public final class QuestObjectiveHandler {
 
             String finalNpcId = resolvedNpcId;
             List<QuestModel> allQuests = catalog.quests();
-            List<PlayerQuestStateModel> states = getPlayerQuestsCached(player);
             Map<String, String> statuses = states == null ? Map.of() : states.stream()
                     .filter(state -> state != null && state.quest_id != null)
                     .collect(Collectors.toMap(state -> normalizeId(state.quest_id), state -> state.status, (a, b) -> a));
@@ -451,15 +448,12 @@ public final class QuestObjectiveHandler {
                             statuses.getOrDefault(normalizeId(quest.questId), "AVAILABLE"), finalNpcId, npcId) != null)
                     .filter(quest -> "IN_PROGRESS".equalsIgnoreCase(statuses.get(normalizeId(quest.questId)))
                             || prerequisitesMetNormalized(quest, completedIds))
+                    .map(quest -> fr.renblood.medievalcoins.quest.QuestRecipients.enrich(quest,catalog.npcs()))
                     .map(quest -> toInteraction(player, quest,
                             statuses.getOrDefault(normalizeId(quest.questId), "AVAILABLE"),
                             interactionAction(quest, statuses.getOrDefault(normalizeId(quest.questId), "AVAILABLE"),
                                     finalNpcId, npcId)))
                     .toList();
-        } catch (Exception e) {
-            MedievalCoin.LOGGER.error("Impossible de charger les interactions du PNJ {}", npcId, e);
-            throw new IllegalStateException("Interactions PNJ indisponibles", e);
-        }
     }
 
     private static Set<String> getAvailableNpcSpawnIds(ServerPlayer player) throws Exception {
@@ -650,9 +644,8 @@ public final class QuestObjectiveHandler {
             String type = normalize(objective.type);
             if (!"item".equals(type) && !"items".equals(type)) continue;
 
-            boolean expectedNpc = interactedNpc == null
-                    || interactedNpc.matches(objective.getTargetNpcId())
-                    || interactedNpc.matches(quest.getCompletionNpcId());
+            boolean expectedNpc = interactedNpc != null
+                    && interactedNpc.matches(fr.renblood.medievalcoins.quest.QuestRecipients.recipientId(quest,objective));
             if (!expectedNpc) continue;
 
             List<QuestModel.ItemRequirement> requirements = itemRequirements(objective);
@@ -675,9 +668,9 @@ public final class QuestObjectiveHandler {
         String customDescription = fr.renblood.medievalcoins.quest.QuestPresentation.instructions(quest, objective);
         return switch (normalize(objective.type)) {
             case "talk", "npc" -> customDescription.isBlank()
-                    ? "Parler au PNJ " + firstNonBlank(objective.getTargetNpcId(), "{npc}")
+                    ? "Parler à " + fr.renblood.medievalcoins.quest.QuestRecipients.label(quest,objective)
                     : customDescription;
-            case "item", "items" -> itemObjectiveDescription(objective, customDescription);
+            case "item", "items" -> itemObjectiveDescription(objective, customDescription) + " — À remettre à : " + fr.renblood.medievalcoins.quest.QuestRecipients.label(quest,objective);
             case "location" -> locationObjectiveDescription(objective, customDescription);
             case "construction", "build" -> customDescription.isBlank() ? "Construction" : customDescription;
             case "rp", "roleplay", "role_play" -> customDescription.isBlank() ? "RP" : customDescription;
@@ -735,17 +728,7 @@ public final class QuestObjectiveHandler {
     }
 
     private static boolean isAtLocation(BlockPos playerPos, String coordinateText) {
-        List<Double> coordinates = new ArrayList<>(3);
-        Matcher matcher = COORDINATE_PATTERN.matcher(coordinateText == null ? "" : coordinateText);
-        while (matcher.find() && coordinates.size() < 3) {
-            coordinates.add(Double.parseDouble(matcher.group()));
-        }
-        if (coordinates.size() != 3) return false;
-
-        BlockPos target = BlockPos.containing(coordinates.get(0), coordinates.get(1), coordinates.get(2));
-        return Math.abs(playerPos.getX() - target.getX()) <= 1
-                && Math.abs(playerPos.getY() - target.getY()) <= 1
-                && Math.abs(playerPos.getZ() - target.getZ()) <= 1;
+        return fr.renblood.medievalcoins.quest.QuestLocations.matches(playerPos, coordinateText);
     }
 
     private static boolean hasRequiredItems(ServerPlayer player, List<QuestModel.ItemRequirement> requirements) {

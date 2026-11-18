@@ -85,7 +85,7 @@ public final class MarketCommerceService {
                 if(!MarketMoneyService.canPayAndReceive(player,total,received))return false;
                 MarketMoneyService.removeMoney(player,total).join();return addAll(player,received);
             });
-        },()->{}).whenComplete((receipt,failure)->player.getServer().execute(() -> {
+        },()->{}, () -> TradeFeedback.exchange(received, total, sale)).whenComplete((receipt,failure)->player.getServer().execute(() -> {
             counter.endTransaction(-1);
             refresh(player, counter);
         }));

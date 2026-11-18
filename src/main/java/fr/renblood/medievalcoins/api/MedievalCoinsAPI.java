@@ -105,7 +105,7 @@ public class MedievalCoinsAPI {
             }
             complete.run();
             return true;
-        });
+        }, () -> fr.renblood.medievalcoins.bank.TradeFeedback.contract(context, bonus, amount));
     }
 
     public static CompletableFuture<JsonObject> claimCommerce(ServerPlayer player,String operationKey,String business){
@@ -254,6 +254,17 @@ public class MedievalCoinsAPI {
             MedievalCoin.LOGGER.error("Failed to create NPC spawn via API", e);
             return false;
         }
+    }
+
+    /** Existing spawn placement only; callers run this off the Minecraft tick thread. */
+    public static JsonObject editNpcSpawn(String actor, String spawnId, JsonObject changes) throws Exception {
+        if (spawnId == null || spawnId.isBlank()) throw new IllegalArgumentException("Identifiant de spawn requis.");
+        var config = fr.renblood.medievalcoins.config.ModConfig.load();
+        String encoded = java.net.URLEncoder.encode(spawnId, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        String endpoint = config.apiUrl.replaceAll("/+$", "") + "/npcs/spawns/" + encoded + "/manage/";
+        String response = fr.renblood.medievalcoins.network.ApiHttpClient.minecraftJson("POST", endpoint, changes, actor);
+        fr.renblood.medievalcoins.network.ApiCache.invalidatePrefix("npc-spawns:");
+        return com.google.gson.JsonParser.parseString(response).getAsJsonObject();
     }
 
     public static boolean addQuestToNpc(String npcId, String questId) {

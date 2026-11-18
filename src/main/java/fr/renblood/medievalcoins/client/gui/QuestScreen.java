@@ -135,7 +135,9 @@ public class QuestScreen extends Screen {
         updateFinishButtonState();
         if (this.list != null) this.list.clear();
 
-        refreshCurrentCategory();
+        var cached=fr.renblood.medievalcoins.client.quest.ClientQuestJournalCache.get(category);
+        if(cached!=null)populateSnapshot(cached);
+        refreshCurrentCategory(false);
     }
 
     private void refreshCurrentCategory() {
@@ -152,6 +154,11 @@ public class QuestScreen extends Screen {
         if(snapshot.requestId()!=journalRequestId||!currentCategory.equals(snapshot.category()))return;
         refreshing=false;updateRefreshButtonState();
         if(snapshot.error()!=null&&!snapshot.error().isBlank()){showStatus(snapshot.error());return;}
+        fr.renblood.medievalcoins.client.quest.ClientQuestJournalCache.put(snapshot);
+        populateSnapshot(snapshot);
+    }
+
+    private void populateSnapshot(fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage snapshot){
         List<PlayerQuestStateModel> entries=new ArrayList<>();
         for(var entry:snapshot.entries()){
             PlayerQuestStateModel state=new PlayerQuestStateModel();state.quest_id=entry.quest().questId;state.status=entry.status();state.questDetails=entry.quest();entries.add(state);
@@ -284,6 +291,7 @@ public class QuestScreen extends Screen {
         }
 
         detailY += 12;
+        detailY = drawWrappedText(gg, fontRenderer, "Validation auprès de : " + fr.renblood.medievalcoins.quest.QuestRecipients.label(selectedQuest,null), detailX, detailY, detailWidth, GOLD, 11) + 8;
         detailY = renderSectionTitle(gg, fontRenderer, "Objectifs", detailX, detailY, detailWidth, BLUE);
 
         if (selectedQuest.objectives != null && !selectedQuest.objectives.isEmpty()) {
@@ -351,7 +359,10 @@ public class QuestScreen extends Screen {
             y = drawBulletLine(gg, fontRenderer, prefix + objDesc, x, y, width, color);
         }
 
-        if ("ITEM".equalsIgnoreCase(obj.type) && !obj.getItemRequirements().isEmpty()) {
+        if ("ITEM".equalsIgnoreCase(obj.type) || "ITEMS".equalsIgnoreCase(obj.type)) {
+            y = drawBulletLine(gg, fontRenderer, "À remettre à : " + fr.renblood.medievalcoins.quest.QuestRecipients.label(selectedQuest,obj), x, y, width, BLUE);
+        }
+        if (("ITEM".equalsIgnoreCase(obj.type)||"ITEMS".equalsIgnoreCase(obj.type)) && !obj.getItemRequirements().isEmpty()) {
             for (QuestModel.ItemRequirement req : obj.getItemRequirements()) {
                 y = drawBulletLine(gg, fontRenderer, prefix + "Ramener " + req.count + "x " + resolveItemName(req.itemId), x, y, width, color);
             }
@@ -362,7 +373,7 @@ public class QuestScreen extends Screen {
             return drawBulletLine(gg, fontRenderer, prefix + "Se rendre en " + safeText(obj.coord, "position inconnue"), x, y, width, color);
         }
         if ("TALK".equals(obj.type)) {
-            return drawBulletLine(gg, fontRenderer, prefix + "Parler au PNJ " + safeText(obj.getTargetNpcId(), "inconnu"), x, y, width, color);
+            return drawBulletLine(gg, fontRenderer, prefix + "Parler à " + fr.renblood.medievalcoins.quest.QuestRecipients.label(selectedQuest,obj), x, y, width, color);
         }
         if ("CONSTRUCTION".equalsIgnoreCase(obj.type) || "BUILD".equalsIgnoreCase(obj.type)) {
             return drawBulletLine(gg, fontRenderer, prefix + "Construction", x, y, width, color);
@@ -436,7 +447,7 @@ public class QuestScreen extends Screen {
         if (this.finishButton == null) return;
         boolean visible = selectedQuest != null && selectedState != null && "IN_PROGRESS".equalsIgnoreCase(selectedState.status) && isManualApprovalQuest(selectedQuest);
         this.finishButton.visible = visible;
-        this.finishButton.active = visible;
+        this.finishButton.active = visible && !refreshing;
     }
 
     @Override

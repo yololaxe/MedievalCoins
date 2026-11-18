@@ -94,7 +94,7 @@ public class FertilizeCommand {
                 .then(Commands.literal("ability").then(Commands.literal("fertilize")
                 .requires(src -> src.hasPermission(2)) // Permission admin (OP niveau 2+)
                 .then(Commands.literal("set-time")
-                        .then(Commands.argument("seconds", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(1, Integer.MAX_VALUE / 20))
                                 .executes(c -> {
                                     if (isOnCooldown(c.getSource())) return 0;
                                     int seconds = IntegerArgumentType.getInteger(c, "seconds");
@@ -110,27 +110,23 @@ public class FertilizeCommand {
     // Tick serveur : ajoute 1 bone meal toutes les X secondes
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        for (ServerPlayer player : playerListCopy()) {
-            if (!fertilizingPlayers.contains(player.getUUID())) continue;
-
-            if (player.tickCount % intervalTicks == 0) {
-                giveFertilizer(player);
-            }
+        if (event.phase != TickEvent.Phase.END || fertilizingPlayers.isEmpty()) return;
+        var players=event.getServer().getPlayerList();
+        var active=fertilizingPlayers.iterator();
+        while(active.hasNext()) {
+            ServerPlayer player=players.getPlayer(active.next());
+            if(player==null){active.remove();continue;}
+            if(player.tickCount % intervalTicks==0)giveFertilizer(player);
         }
     }
 
-    private static Iterable<ServerPlayer> playerListCopy() {
-        return Set.copyOf(net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer()
-                .getPlayerList().getPlayers());
-    }
-
     /** Donne 1 bone meal vanilla dans le slot spécial */
-    private static void giveFertilizer(ServerPlayer player) {
+    static void giveFertilizer(ServerPlayer player) {
         LazyOptional<SpecialSlotInventory> cap = player.getCapability(SpecialSlotCapabilityHandler.SPECIAL_SLOT_CAP);
         if (cap.isPresent()) {
             cap.ifPresent(inv -> {
                 ItemStack current = inv.getStackInSlot(0);
+                if (current.is(Items.BONE_MEAL) && current.getCount() >= MAX_FERTILIZER) return;
                 // Si le slot est vide ou contient déjà de la bone meal
                 if (current.isEmpty() || current.getItem() == Items.BONE_MEAL) {
                     if (current.isEmpty()) {
@@ -180,6 +176,11 @@ public class FertilizeCommand {
         }
     }
     
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void stop(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        fertilizingPlayers.clear();lastCommandTime.clear();fertilizeActiveHUD=false;
+    }
+
     private static boolean isOnCooldown(CommandSourceStack source) {
         if (source.getEntity() == null) return false; // Console ou bloc de commande : pas de cooldown
         UUID uuid = source.getEntity().getUUID();

@@ -32,7 +32,6 @@ public class PlayerStatsHandler {
     private static final UUID HASTE_MODIFIER_ID = UUID.fromString("d0d0d0d0-0000-0000-0000-000000000006");
 
     // Timer pour le refresh périodique (toutes les 60 secondes = 1200 ticks)
-    private static int refreshTimer = 0;
     private static final int REFRESH_INTERVAL = 1200;
 
     @SubscribeEvent
@@ -67,13 +66,9 @@ public class PlayerStatsHandler {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
 
-        refreshTimer++;
-        if (refreshTimer >= REFRESH_INTERVAL) {
-            refreshTimer = 0;
-            // Refresh pour tous les joueurs connectés
-            for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
-                refreshPlayerStats(player);
-            }
+        int tick = event.getServer().getTickCount();
+        for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+            if (refreshDue(player.getUUID(), tick)) refreshPlayerStats(player);
         }
     }
     
@@ -123,15 +118,15 @@ public class PlayerStatsHandler {
                 // On récupère les données fraîches depuis l'API
                 PlayerModel pm = ApiClient.getPlayer(uuid);
                 if (pm != null) {
-                    PlayerCache.updatePlayer(pm);
-                    // On applique les stats sur le thread serveur principal
-                    player.server.execute(() -> applyStats(player, pm));
-                    
-                    // IMPORTANT : On envoie aussi au client pour qu'il mette à jour son cache (pour BreakSpeed client-side)
-                    MedievalCoin.PACKET_HANDLER.send(
-                        PacketDistributor.PLAYER.with(() -> player),
-                        new PlayerStatsUpdateMessage(pm)
-                    );
+                    player.server.execute(() -> {
+                        // A response for a disconnected/replaced player must not update the new session.
+                        if (player.isRemoved() || player.hasDisconnected()
+                                || player.server.getPlayerList().getPlayer(player.getUUID()) != player) return;
+                        PlayerCache.updatePlayer(pm);
+                        applyStats(player, pm);
+                        MedievalCoin.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(() -> player),
+                                new PlayerStatsUpdateMessage(pm));
+                    });
                 }
             } catch (Exception e) {
                 MedievalCoin.LOGGER.error("Failed to refresh stats for " + player.getName().getString(), e);
@@ -187,12 +182,21 @@ public class PlayerStatsHandler {
     }
 
     private static void updateAttribute(ServerPlayer player, net.minecraft.world.entity.ai.attributes.Attribute attribute, UUID modifierId, String name, double value, AttributeModifier.Operation operation) {
-        AttributeInstance instance = player.getAttribute(attribute);
-        if (instance != null) {
-            instance.removeModifier(modifierId);
-            if (Math.abs(value) > 0.001) {
-                instance.addTransientModifier(new AttributeModifier(modifierId, name, value, operation));
-            }
-        }
+        updateAttribute(player.getAttribute(attribute), modifierId, name, value, operation);
+    }
+
+    static boolean refreshDue(UUID playerId, int tick) {
+        return Math.floorMod(tick, REFRESH_INTERVAL) == Math.floorMod(playerId.hashCode(), REFRESH_INTERVAL);
+    }
+
+    static void updateAttribute(AttributeInstance instance, UUID modifierId, String name,
+                                double value, AttributeModifier.Operation operation) {
+        if (instance == null) return;
+        AttributeModifier existing = instance.getModifier(modifierId);
+        boolean wanted = Math.abs(value) > 0.001;
+        if (existing != null && wanted && Double.compare(existing.getAmount(), value) == 0
+                && existing.getOperation() == operation) return;
+        if (existing != null) instance.removeModifier(modifierId);
+        if (wanted) instance.addTransientModifier(new AttributeModifier(modifierId, name, value, operation));
     }
 }

@@ -38,9 +38,15 @@ public class NpcQuestInteractionsScreen extends Screen {
     private int detailContentHeight;
     private int listScroll;
     private int autoRefreshTicks;
+    private final boolean loading;
+    private final String loadError;
 
     public NpcQuestInteractionsScreen(String npcId, String npcName, String texture, List<NpcQuestInteractionModel> quests) {
+        this(npcId,npcName,texture,quests,false,"");
+    }
+    public NpcQuestInteractionsScreen(String npcId,String npcName,String texture,List<NpcQuestInteractionModel> quests,boolean loading,String error) {
         super(Component.literal("Quêtes du PNJ"));
+        this.loading=loading;this.loadError=error==null?"":error;
         this.npcId = npcId;
         this.npcName = npcName;
         this.texture = texture;
@@ -50,6 +56,8 @@ public class NpcQuestInteractionsScreen extends Screen {
         this.selected = this.quests.isEmpty() ? null : this.quests.get(0);
     }
 
+    public String selectedQuestId(){return selected==null?null:selected.questId();}
+    public void preserveSelection(String questId){if(questId!=null)selected=quests.stream().filter(q->questId.equals(q.questId())).findFirst().orElse(selected);}
     public boolean acceptsUpdate(String id){return java.util.Objects.equals(npcId,id);}
     private boolean offersTutorial(){return fr.renblood.medievalcoins.tutorial.TutorialRules.isNagaki(npcId,npcName);}
     @Override
@@ -92,7 +100,7 @@ public class NpcQuestInteractionsScreen extends Screen {
                         button -> send("DIALOGUE"))
                 .bounds(width - 132, height - 32, 114, 20).build());
 
-        if (selected == null) return;
+        if (selected == null || loading) return;
 
         String status = normalize(selected.status());
         if ("AVAILABLE".equals(status) && "START".equalsIgnoreCase(selected.npcAction())) {
@@ -117,6 +125,7 @@ public class NpcQuestInteractionsScreen extends Screen {
     }
 
     private void refresh() {
+        if(loading)return;
         MedievalCoin.PACKET_HANDLER.sendToServer(
                 new NpcQuestActionMessage(npcId, npcName, texture, "", "REFRESH"));
     }
@@ -162,7 +171,7 @@ public class NpcQuestInteractionsScreen extends Screen {
                 detailLeft + 10, top + 7, TEXT, false);
 
         if (selected == null) {
-            drawWrapped(graphics, quests.isEmpty()
+            drawWrapped(graphics, !loadError.isBlank()?loadError:loading?"Chargement des quêtes…":quests.isEmpty()
                             ? offersTutorial()?"Nagaki t’accompagne dans tes premiers pas. Choisis Tutoriel de Nagaki pour commencer ou reprendre. La première étape consiste à ouvrir la banque, sans dépenser d’argent.":"Aucune quête n'est actuellement assignée à ce personnage."
                             : "Sélectionnez une quête pour afficher ses informations.",
                     detailLeft + 12, top + 38, detailRight - detailLeft - 24, MUTED);

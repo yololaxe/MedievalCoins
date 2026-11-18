@@ -38,27 +38,40 @@ public final class CommerceService {
         },result);return result;
     }
     public static CompletableFuture<JsonObject> settle(ServerPlayer player,UUID key,Callable<JsonObject> prepare,BooleanSupplier delivery,Runnable persistBusiness) {
-        return settle(player, key, prepare, delivery, persistBusiness, false, false, false);
+        return settle(player, key, prepare, delivery, persistBusiness, false, false, false, null);
     }
 
     public static CompletableFuture<JsonObject> settleContract(ServerPlayer player, UUID key,
             Callable<JsonObject> prepare, BooleanSupplier delivery) {
-        return settle(player, key, prepare, delivery, () -> {}, true, false, false);
+        return settle(player, key, prepare, delivery, () -> {}, true, false, false, null);
     }
 
     public static CompletableFuture<JsonObject> settleCustomer(ServerPlayer player, UUID key,
             Callable<JsonObject> prepare, BooleanSupplier delivery, Runnable persistBusiness) {
-        return settle(player, key, prepare, delivery, persistBusiness, true, true, false);
+        return settle(player, key, prepare, delivery, persistBusiness, true, true, false, null);
     }
 
     public static CompletableFuture<JsonObject> settleStock(ServerPlayer player,
             Callable<JsonObject> prepare, BooleanSupplier delivery) {
-        return settle(player, UUID.randomUUID(), prepare, delivery, () -> {}, false, false, true);
+        return settle(player, UUID.randomUUID(), prepare, delivery, () -> {}, false, false, true, null);
+    }
+
+    public static CompletableFuture<JsonObject> settle(ServerPlayer player, UUID key,
+            Callable<JsonObject> prepare, BooleanSupplier delivery, Runnable persistBusiness,
+            java.util.function.Supplier<Component> successSummary) {
+        return settle(player, key, prepare, delivery, persistBusiness, false, false, false, successSummary);
+    }
+
+    public static CompletableFuture<JsonObject> settleContract(ServerPlayer player, UUID key,
+            Callable<JsonObject> prepare, BooleanSupplier delivery,
+            java.util.function.Supplier<Component> successSummary) {
+        return settle(player, key, prepare, delivery, () -> {}, true, false, false, successSummary);
     }
 
     private static CompletableFuture<JsonObject> settle(ServerPlayer player, UUID key,
             Callable<JsonObject> prepare, BooleanSupplier delivery, Runnable persistBusiness,
-            boolean retryCancelled, boolean customerService, boolean stockTransfer) {
+            boolean retryCancelled, boolean customerService, boolean stockTransfer,
+            java.util.function.Supplier<Component> successSummary) {
         CompletableFuture<JsonObject> result = new CompletableFuture<>();
         var activeKey = new java.util.concurrent.atomic.AtomicReference<>(key);
         MinecraftServer server=player.getServer();String uuid=player.getStringUUID();
@@ -90,11 +103,16 @@ public final class CommerceService {
             else {
                 boolean confirmed = "CONFIRMED".equals(receipt.get("state").getAsString());
                 String reference = receipt.get("operation_id").getAsString();
-                EconomyFeedback.send(player, confirmed ? "SUCCESS" : "ERROR",
-                        confirmed ? "Règlement confirmé" : "Règlement annulé", reference);
+                Component summary = confirmed && successSummary != null ? successSummary.get()
+                        : confirmed ? TradeFeedback.payment(receipt)
+                        : Component.literal("Échange annulé. Aucun achat ni vente confirmé.")
+                                .withStyle(net.minecraft.ChatFormatting.RED);
+                EconomyFeedback.send(player, confirmed ? "SUCCESS" : "ERROR", TradeFeedback.hudDetail(summary), reference);
                 if (!customerService) {
-                    player.sendSystemMessage(Component.literal("Échange " + (confirmed ? "confirmé" : "annulé")
-                            + ". Reçu : " + reference).withStyle(confirmed ? net.minecraft.ChatFormatting.GREEN : net.minecraft.ChatFormatting.RED));
+                    if (!summary.getString().isEmpty()) player.sendSystemMessage(summary.copy().withStyle(style ->
+                            style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+                                    net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+                                    Component.literal("Reçu : " + reference)))));
                     if (receipt.has("payment") && "BANK".equals(receipt.get("payment").getAsString())
                             && receipt.get("amount").getAsLong() > 0) BankService.refreshBalance(player);
                     QuestRewardService.resume(player);

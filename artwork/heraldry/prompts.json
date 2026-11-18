@@ -13,5 +13,11 @@
       "attempted_prompt": "Create a transparent standalone heraldic textile motif based on the central symbol in the supplied image. Preserve the central symbol's recognizable shape and colors. Omit the outer shield silhouette and metallic shield edge and omit the surrounding colored field. Center the symbol with generous transparent margins. Flat simple bold icon suitable for small game inventory icons. No lettering, no shadows, no decorative frame. Preserve actual alpha transparency.",
       "status": "Image generation was rejected by the tool; original artwork retained without substitution."
     }
+  },
+  "linster": {
+    "prompt": "Design a small fantasy game inventory emblem: a gold dragon head facing right, long horns swept backwards, simplified scales, dark ochre outline, Minecraft-like square pixel art. Transparent background. Centered isolated head only, no shield, no frame, no text. Limited gold and brown colors. Readable at 32 by 32 pixels.",
+    "mode": "built-in image_gen",
+    "asset": "artwork/heraldry/linster.png",
+    "original_preserved": "artwork/heraldry/originals/linster-shield.png"
   }
 }

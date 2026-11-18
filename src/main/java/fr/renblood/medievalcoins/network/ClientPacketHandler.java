@@ -52,7 +52,9 @@ public class ClientPacketHandler {
 
     public static void handleOpenNpcQuestInteractions(OpenNpcQuestInteractionsMessage msg) {
         if(msg.updateOnly()&&(!(Minecraft.getInstance().screen instanceof NpcQuestInteractionsScreen screen)||!screen.acceptsUpdate(msg.npcId())))return;
-        Minecraft.getInstance().setScreen(new NpcQuestInteractionsScreen(msg.npcId(), msg.npcName(), msg.texture(), msg.quests()));
+        var next=new NpcQuestInteractionsScreen(msg.npcId(),msg.npcName(),msg.texture(),msg.quests(),msg.loading(),msg.error());
+        if(Minecraft.getInstance().screen instanceof NpcQuestInteractionsScreen current&&current.acceptsUpdate(msg.npcId()))next.preserveSelection(current.selectedQuestId());
+        Minecraft.getInstance().setScreen(next);
     }
 
     public static void handleNpcQuestAvailability(NpcQuestAvailabilityMessage msg) {

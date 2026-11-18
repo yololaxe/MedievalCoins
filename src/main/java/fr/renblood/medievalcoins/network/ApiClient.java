@@ -25,15 +25,14 @@ public class ApiClient {
     // --- NPC & SPAWNS ---
 
     public static List<NpcModel> getNpcs() throws Exception {
-        List<NpcModel> cached = ApiCache.get("npcs");
-        if (cached != null) return cached;
-        ModConfig cfg = ModConfig.load();
-        String endpoint = buildUrl(cfg.apiUrl, "/npcs/list/");
-        String json = sendGetRequest(endpoint, cfg.apiKey);
-        Type listType = new TypeToken<List<NpcModel>>(){}.getType();
-        List<NpcModel> result = parseListResponse(json, listType, "npcs", "results", "data");
-        ApiCache.put("npcs", result, cacheTtl());
-        return result;
+        return ApiCache.load("npcs", cacheTtl(), () -> {
+            ModConfig cfg = ModConfig.load();
+            String endpoint = buildUrl(cfg.apiUrl, "/npcs/list/");
+            String json = sendGetRequest(endpoint, cfg.apiKey);
+            Type listType = new TypeToken<List<NpcModel>>(){}.getType();
+            List<NpcModel> result = parseListResponse(json, listType, "npcs", "results", "data");
+            return result;
+        });
     }
 
     public static JsonObject getNpcChangesSince(long revision) throws Exception {
@@ -47,9 +46,8 @@ public class ApiClient {
     }
 
     public static List<NpcSpawnModel> getNpcSpawns(String worldName, boolean includeInactive) throws Exception {
-        ModConfig cfg = ModConfig.load();
         Type listType = new TypeToken<List<NpcSpawnModel>>(){}.getType();
-        List<NpcSpawnModel> spawns = getAllNpcSpawns(cfg, listType, includeInactive);
+        List<NpcSpawnModel> spawns = getAllNpcSpawns(listType, includeInactive);
         if (worldName != null && !worldName.isBlank()) {
             spawns = spawns.stream()
                     .filter(spawn -> spawn != null && matchesWorld(spawn, worldName))
@@ -60,14 +58,14 @@ public class ApiClient {
         return spawns.stream().filter(spawn -> spawn != null && spawn.active).toList();
     }
 
-    private static List<NpcSpawnModel> getAllNpcSpawns(ModConfig cfg, Type listType, boolean includeInactive) throws Exception {
+    private static List<NpcSpawnModel> getAllNpcSpawns(Type listType, boolean includeInactive) throws Exception {
         String cacheKey = "npc-spawns:" + includeInactive;
-        List<NpcSpawnModel> cached = ApiCache.get(cacheKey);
-        if (cached != null) return cached;
-        String endpoint = buildUrl(cfg.apiUrl, "/npcs/spawns/list/") + "?include_inactive=" + includeInactive;
-        List<NpcSpawnModel> result = parseNpcSpawns(sendGetRequest(endpoint, cfg.apiKey), listType);
-        ApiCache.put(cacheKey, result, cacheTtl());
-        return result;
+        return ApiCache.load(cacheKey, cacheTtl(), () -> {
+            ModConfig cfg = ModConfig.load();
+            String endpoint = buildUrl(cfg.apiUrl, "/npcs/spawns/list/") + "?include_inactive=" + includeInactive;
+            List<NpcSpawnModel> result = parseNpcSpawns(sendGetRequest(endpoint, cfg.apiKey), listType);
+            return result;
+        });
     }
 
     private static List<NpcSpawnModel> parseNpcSpawns(String json, Type listType) {
@@ -180,19 +178,17 @@ public class ApiClient {
 
     public static List<QuestModel> getAllQuests(String category) throws Exception {
         String cacheKey = "quests:" + (category == null ? "" : category);
-        List<QuestModel> cached = ApiCache.get(cacheKey);
-        if (cached != null) return cached;
-        ModConfig cfg = ModConfig.load();
-        String endpoint = buildUrl(cfg.apiUrl, "/quests/list/");
-        if (category != null && !category.isEmpty()) {
-            endpoint += "?category=" + category;
-        }
-        
-        String json = sendGetRequest(endpoint, cfg.apiKey);
-        Type listType = new TypeToken<List<QuestModel>>(){}.getType();
-        List<QuestModel> result = parseListResponse(json, listType, "quests", "results", "data");
-        ApiCache.put(cacheKey, result, cacheTtl());
-        return result;
+        return ApiCache.load(cacheKey, cacheTtl(), () -> {
+            ModConfig cfg = ModConfig.load();
+            String endpoint = buildUrl(cfg.apiUrl, "/quests/list/");
+            if (category != null && !category.isEmpty()) {
+                endpoint += "?category=" + category;
+            }
+            String json = sendGetRequest(endpoint, cfg.apiKey);
+            Type listType = new TypeToken<List<QuestModel>>(){}.getType();
+            List<QuestModel> result = parseListResponse(json, listType, "quests", "results", "data");
+            return result;
+        });
     }
 
     public static List<PlayerQuestStateModel> getActiveQuests(String mcId, String category) throws Exception {
@@ -389,3 +385,4 @@ public class ApiClient {
         return ApiHttpClient.json(method, endpoint, body, apiKey);
     }
 }
+

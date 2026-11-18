@@ -44,7 +44,8 @@ for house,(color,wool) in houses.items():
  save(emblem,a/'textures/block/houses'/f'{house}.png')
  art=p/'artwork/heraldry'/f'{house}.png';art.parent.mkdir(parents=True,exist_ok=True);
  if source.resolve()!=art.resolve():shutil.copyfile(source,art)
- manifest[house]={'source':str(source),'prepared_with':'image_gen' if house != 'linster' else 'original coat of arms retained','asset':str(art)}
+ manifest[house]={'source':str(source),'prepared_with':'image_gen','asset':str(art)}
+ if house=='linster':manifest[house]['original']=str(p/'artwork/heraldry/originals/linster-shield.png')
  for layer in [1,2]:
   im=base(f'models/armor/iron_layer_{layer}')
   if layer==1:

@@ -9,6 +9,7 @@ public class NpcModel {
     public String npcId;
     
     public String name;
+    public String region;
     public String type;
     
     @SerializedName(value = "skin", alternate = {"npc_skin", "npcSkin", "texture"})

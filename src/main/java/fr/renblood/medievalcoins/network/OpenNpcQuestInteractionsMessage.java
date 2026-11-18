@@ -11,8 +11,9 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.List;
 import java.util.function.Supplier;
 
-public record OpenNpcQuestInteractionsMessage(String npcId, String npcName, String texture, List<NpcQuestInteractionModel> quests, boolean updateOnly) {
+public record OpenNpcQuestInteractionsMessage(String npcId, String npcName, String texture, List<NpcQuestInteractionModel> quests, boolean updateOnly, boolean loading, String error) {
     public OpenNpcQuestInteractionsMessage(String id,String name,String texture,List<NpcQuestInteractionModel> quests){this(id,name,texture,quests,false);}
+    public OpenNpcQuestInteractionsMessage(String id,String name,String texture,List<NpcQuestInteractionModel> quests,boolean updateOnly){this(id,name,texture,quests,updateOnly,false,"");}
     private static final Gson GSON = new Gson();
 
     public static void encode(OpenNpcQuestInteractionsMessage message, FriendlyByteBuf buffer) {
@@ -21,11 +22,13 @@ public record OpenNpcQuestInteractionsMessage(String npcId, String npcName, Stri
         buffer.writeUtf(message.texture);
         buffer.writeUtf(GSON.toJson(message.quests));
         buffer.writeBoolean(message.updateOnly);
+        buffer.writeBoolean(message.loading);
+        buffer.writeUtf(message.error==null?"":message.error,512);
     }
 
     public static OpenNpcQuestInteractionsMessage decode(FriendlyByteBuf buffer) {
         return new OpenNpcQuestInteractionsMessage(buffer.readUtf(), buffer.readUtf(), buffer.readUtf(),
-                GSON.fromJson(buffer.readUtf(32767), new TypeToken<List<NpcQuestInteractionModel>>() {}.getType()), buffer.readBoolean());
+                GSON.fromJson(buffer.readUtf(32767), new TypeToken<List<NpcQuestInteractionModel>>() {}.getType()), buffer.readBoolean(),buffer.readBoolean(),buffer.readUtf(512));
     }
 
     public static void handle(OpenNpcQuestInteractionsMessage message, Supplier<NetworkEvent.Context> contextSupplier) {
