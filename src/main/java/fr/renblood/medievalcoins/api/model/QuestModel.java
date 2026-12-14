@@ -67,6 +67,13 @@ public class QuestModel {
         public String type;
         public List<ItemRequirement> items;
         public String coord;
+        public String coordinates() {
+            if (target != null && target.isJsonObject()) {
+                var value = target.getAsJsonObject().get("coord");
+                if (value != null && value.isJsonPrimitive()) return value.getAsString();
+            }
+            return coord;
+        }
         public JsonElement target;
         @SerializedName(value = "npcId", alternate = {"npc_id"})
         public String npcId;

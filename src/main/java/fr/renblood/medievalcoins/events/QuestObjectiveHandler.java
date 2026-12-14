@@ -91,6 +91,8 @@ public final class QuestObjectiveHandler {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer player)) return;
 
         Entity target = event.getTarget();
+        // Browsing an attached shop must never consume a quest delivery.
+        if (player.isShiftKeyDown() && target.getPersistentData().contains("StudioShop")) return;
         String spawnId = target.getPersistentData().getString(NPC_SPAWN_ID_TAG);
         if (spawnId.isBlank()) return;
 
@@ -314,7 +316,7 @@ public final class QuestObjectiveHandler {
 
                 String type = normalize(objective.type);
                 if ("location".equals(type)) {
-                    if (isAtLocation(player.blockPosition(), objective.coord)) {
+                    if (isAtLocation(player.blockPosition(), objective.coordinates())) {
                         progress.putBoolean(objectiveKey, true);
                         changed = true;
                         notifyObjective(player, objective);
@@ -522,6 +524,14 @@ public final class QuestObjectiveHandler {
         return quest;
     }
 
+    public static synchronized Set<String> reloadStudioCatalogue() throws Exception {
+        fr.renblood.medievalcoins.network.ApiCache.invalidatePrefix("quests:");
+        fr.renblood.medievalcoins.network.ApiCache.invalidatePrefix("quest:");
+        var quests = List.copyOf(ApiClient.getAllQuests(""));
+        if (catalogCache != null) catalogCache = new CatalogCache(catalogCache.spawns(), catalogCache.npcs(), quests, 0L);
+        return quests.stream().map(q -> q.questId).collect(Collectors.toSet());
+    }
+
     private static CatalogCache getCatalogCached() throws Exception {
         long now = System.currentTimeMillis();
         CatalogCache cached = catalogCache;
@@ -697,11 +707,11 @@ public final class QuestObjectiveHandler {
     }
 
     private static String locationObjectiveDescription(QuestModel.Objective objective, String fallback) {
-        if (objective.coord == null || objective.coord.isBlank()) {
+        if (objective.coordinates() == null || objective.coordinates().isBlank()) {
             return fallback.isBlank() ? "Atteindre le lieu indiqué" : fallback;
         }
-        String coordinates = objective.coord.replace(" r:", " (rayon : ");
-        return "Se rendre à " + coordinates + (objective.coord.contains(" r:") ? " blocs)" : "");
+        String coordinates = objective.coordinates().replace(" r:", " (rayon : ");
+        return "Se rendre à " + coordinates + (objective.coordinates().contains(" r:") ? " blocs)" : "");
     }
 
     private static String localized(Map<String, String> text) {

@@ -13,6 +13,10 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 public class ClientPacketHandler {
 
     public static void handleQuestJournal(QuestJournalSnapshotMessage message){
+        if (message.requestId() == -1 && "Studio".equals(message.category()) && !message.entries().isEmpty()) {
+            Minecraft.getInstance().setScreen(new QuestScreen(message));
+            return;
+        }
         if(Minecraft.getInstance().screen instanceof QuestScreen journal)journal.acceptJournal(message);
     }
 

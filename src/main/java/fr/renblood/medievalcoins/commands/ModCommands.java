@@ -90,6 +90,7 @@ public class ModCommands {
                         .requires(ModCommands::canUseAdmin)
                         .executes(c -> showAdminHelp(c.getSource()))
                         .then(Commands.literal("help").executes(c -> showAdminHelp(c.getSource())))
+                        .then(StudioCommand.command())
                         .then(Commands.literal("panel").executes(c -> showAdminPanel(c.getSource())))
                         .then(Commands.literal("status").executes(c -> showAdminStatus(c.getSource())))
                         .then(Commands.literal("api")
@@ -221,6 +222,7 @@ public class ModCommands {
     private static int showAdminHelp(CommandSourceStack src) {
         sendHeader(src, "Medieval Coins - Administration");
         sendLine(src, "/mc admin status", "Etat du serveur, de l'API et du cache.");
+        sendLine(src, "/mc admin atelier <code> [apercu]", "Verifier le terrain ou lire le journal de test.");
         sendLine(src, "/mc admin panel", "Ouvrir le tableau de bord admin.");
         sendLine(src, "/mc admin player <joueur>", "Informations et actions sur un joueur.");
         sendLine(src, "/mc admin quest ...", "Validation et attribution des quetes.");

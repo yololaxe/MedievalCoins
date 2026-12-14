@@ -24,6 +24,16 @@ public class ApiClient {
 
     // --- NPC & SPAWNS ---
 
+    public static JsonObject studio(String code, String actor, JsonObject report) throws Exception {
+        ModConfig cfg = ModConfig.load();
+        String url = buildUrl(cfg.apiUrl, "/quests/studio/" + encodePathSegment(code) + "/field/");
+        if (report == null) {
+            report = new JsonObject();
+            report.addProperty("action","read");
+        }
+        return JsonParser.parseString(sendMinecraftPostRequest(url,cfg.apiKey,actor,report)).getAsJsonObject();
+    }
+
     public static List<NpcModel> getNpcs() throws Exception {
         return ApiCache.load("npcs", cacheTtl(), () -> {
             ModConfig cfg = ModConfig.load();

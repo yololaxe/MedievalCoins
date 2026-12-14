@@ -68,6 +68,12 @@ public class QuestScreen extends Screen {
         ));
     }
 
+    private fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage preview;
+    public QuestScreen(fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage snapshot) {
+        this();
+        preview = snapshot;
+    }
+
     public QuestScreen() {
         super(Component.translatable("screen.medieval_coins.quests"));
     }
@@ -84,7 +90,7 @@ public class QuestScreen extends Screen {
         int x = this.width / 2 - totalCategoryWidth / 2;
         int y = 46;
 
-        for (int i = 0; i < CATEGORIES.length; i++) {
+        for (int i = 0; preview == null && i < CATEGORIES.length; i++) {
             String cat = CATEGORIES[i];
             this.addRenderableWidget(Button.builder(Component.literal(cat), b -> loadCategory(cat))
                     .bounds(x + (i * (categoryWidth + 4)), 18, categoryWidth, 20)
@@ -101,6 +107,13 @@ public class QuestScreen extends Screen {
                 .build());
         this.finishButton.visible = false;
 
+        if (preview != null) {
+            populateSnapshot(preview);
+            if (!preview.entries().isEmpty()) selectedQuest = preview.entries().get(0).quest();
+            this.addRenderableWidget(Button.builder(Component.literal("Aperçu privé · Fermer"), b -> onClose())
+                    .bounds(this.width / 2 - 78, 18, 156, 20).build());
+            return;
+        }
         this.refreshButton = this.addRenderableWidget(Button.builder(Component.translatable("gui.medieval_coins.quests.refresh"), b -> refreshCurrentCategory())
                 .bounds(this.width - 126, 18, 108, 20)
                 .build());
@@ -120,7 +133,7 @@ public class QuestScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (++autoRefreshTicks >= AUTO_REFRESH_TICKS) {
+        if (preview == null && ++autoRefreshTicks >= AUTO_REFRESH_TICKS) {
             autoRefreshTicks = 0;
             refreshCurrentCategory(false);
         }
@@ -151,7 +164,7 @@ public class QuestScreen extends Screen {
     }
 
     public void acceptJournal(fr.renblood.medievalcoins.network.QuestJournalSnapshotMessage snapshot){
-        if(snapshot.requestId()!=journalRequestId||!currentCategory.equals(snapshot.category()))return;
+        if(preview != null || snapshot.requestId()!=journalRequestId||!currentCategory.equals(snapshot.category()))return;
         refreshing=false;updateRefreshButtonState();
         if(snapshot.error()!=null&&!snapshot.error().isBlank()){showStatus(snapshot.error());return;}
         fr.renblood.medievalcoins.client.quest.ClientQuestJournalCache.put(snapshot);
@@ -162,7 +175,7 @@ public class QuestScreen extends Screen {
         List<PlayerQuestStateModel> entries=new ArrayList<>();
         for(var entry:snapshot.entries()){
             PlayerQuestStateModel state=new PlayerQuestStateModel();state.quest_id=entry.quest().questId;state.status=entry.status();state.questDetails=entry.quest();entries.add(state);
-            OBJECTIVE_PROGRESS.put(state.quest_id,new HashSet<>(entry.completedObjectives()));
+            if (preview == null) OBJECTIVE_PROGRESS.put(state.quest_id,new HashSet<>(entry.completedObjectives()));
         }
         populateList(entries);
     }
@@ -349,7 +362,7 @@ public class QuestScreen extends Screen {
     private int renderObjective(GuiGraphics gg, Font fontRenderer, QuestModel.Objective obj, int index, int x, int y, int width, String playerName, String npcName) {
         String questId = selectedState != null ? selectedState.quest_id : selectedQuest.questId;
         boolean completed = selectedState != null && "COMPLETED".equalsIgnoreCase(selectedState.status)
-                || OBJECTIVE_PROGRESS.getOrDefault(questId, Set.of()).contains(index);
+                || preview == null && OBJECTIVE_PROGRESS.getOrDefault(questId, Set.of()).contains(index);
         String prefix = completed ? "[OK] " : "[ ] ";
         int color = completed ? GREEN : TEXT_MUTED;
 
@@ -370,7 +383,7 @@ public class QuestScreen extends Screen {
         }
         if (!instruction.isBlank()) return y;
         if ("LOCATION".equals(obj.type)) {
-            return drawBulletLine(gg, fontRenderer, prefix + "Se rendre en " + safeText(obj.coord, "position inconnue"), x, y, width, color);
+            return drawBulletLine(gg, fontRenderer, prefix + "Se rendre en " + safeText(obj.coordinates(), "position inconnue"), x, y, width, color);
         }
         if ("TALK".equals(obj.type)) {
             return drawBulletLine(gg, fontRenderer, prefix + "Parler à " + fr.renblood.medievalcoins.quest.QuestRecipients.label(selectedQuest,obj), x, y, width, color);
@@ -445,7 +458,7 @@ public class QuestScreen extends Screen {
 
     private void updateFinishButtonState() {
         if (this.finishButton == null) return;
-        boolean visible = selectedQuest != null && selectedState != null && "IN_PROGRESS".equalsIgnoreCase(selectedState.status) && isManualApprovalQuest(selectedQuest);
+        boolean visible = preview == null && selectedQuest != null && selectedState != null && "IN_PROGRESS".equalsIgnoreCase(selectedState.status) && isManualApprovalQuest(selectedQuest);
         this.finishButton.visible = visible;
         this.finishButton.active = visible && !refreshing;
     }
