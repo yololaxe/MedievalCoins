@@ -44,7 +44,7 @@ public final class PauseMenuEvents {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            graphics.blit(RP_LOGO, getX(), getY(), width, height, 0, 0, 200, 200, 200, 200);
+            graphics.blit(RP_LOGO, getX(), getY(), width, height, 0, 0, 512, 512, 512, 512);
         }
 
         @Override

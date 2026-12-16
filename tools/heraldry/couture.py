@@ -150,16 +150,9 @@ for house,color in COLORS.items():
         save(icon,A/'textures/item'/f'{name}.png')
     previews.append((house,layer1.crop((80,80,112,128)),horse.crop((0,216,88,256))))
 
-# Preserve the user's original kingdom logo byte-for-byte; only the mount is redesigned.
-import shutil
-shutil.copyfile(ART/'royal-original.png', A/'textures/block/renblood_royal_emblem.png')
-canvas=Image.open(ART/'royal-original.png').convert('RGBA')
-for kind in ['seal','pedestal']:
-    icon=Image.new('RGBA',(64,64))
-    if kind=='pedestal':
-        d=ImageDraw.Draw(icon);d.rectangle((10,55,54,62),fill='#444e58');d.rectangle((25,42,39,56),fill='#aa8952')
-    emblem(icon,canvas,(1,0,15,14 if kind=='pedestal' else 16))
-    save(icon,A/'textures/item'/f'renblood_royal_{kind}.png')
+# Compile the current high-definition kingdom mark at appropriate texture sizes.
+from royal_brand import generate_royal_assets
+generate_royal_assets()
 # Royal mount materials use generated metal instead of bright vanilla gold blocks.
 save(tint(steel,'#b89b61').resize((32,32)),A/'textures/block/royal_brass.png')
 save(tint(steel,'#46515d').resize((32,32)),A/'textures/block/royal_steel.png')
